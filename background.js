@@ -241,6 +241,12 @@ async function readApiError(response, providerName) {
   return new Error(`${providerName} API Hatası (${response.status}): ${apiError}`);
 }
 
+// Firefox suspends the background after 30-60s even with a fetch pending; extension API calls reset that timer
+function keepAlive(promise) {
+  const timer = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
+  return promise.finally(() => clearInterval(timer));
+}
+
 // Single entry point for every AI request: messages are [{ role: "user"|"assistant", content }]
 // Reasoning models (most free OpenRouter ones, Nemotron, gpt-oss) spend much of this on thinking
 async function callAI(system, messages, { maxTokens = 16384, webSearch = false } = {}) {
@@ -251,7 +257,7 @@ async function callAI(system, messages, { maxTokens = 16384, webSearch = false }
   if (provider === "gemini") {
     const key = settings.geminiApiKey || settings.apiKey;
     if (!key) throw new Error("API_KEY_MISSING");
-    return callGemini(key, settings.geminiModel || SETTINGS_DEFAULTS.geminiModel, system, messages, webSearch);
+    return keepAlive(callGemini(key, settings.geminiModel || SETTINGS_DEFAULTS.geminiModel, system, messages, webSearch));
   }
 
   const config = OPENAI_PROVIDERS[provider];
@@ -262,7 +268,7 @@ async function callAI(system, messages, { maxTokens = 16384, webSearch = false }
   const model = settings[`${provider}Model`];
   if (!key) throw new Error("API_KEY_MISSING");
   if (!model) throw new Error(`Lütfen ayarlardan ${config.name} modelini seçin.`);
-  return callOpenAICompatible(config, key, model, system, messages, maxTokens);
+  return keepAlive(callOpenAICompatible(config, key, model, system, messages, maxTokens));
 }
 
 async function callGemini(apiKey, model, system, messages, webSearch) {

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Zen AI Summarizer",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "description": "Yapay zeka ile herhangi bir web sayfasını veya bağlantıyı anında özetleyin.",
   "permissions": [
     "contextMenus",
