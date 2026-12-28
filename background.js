@@ -216,7 +216,9 @@ const OPENAI_PROVIDERS = {
     headers: {
       "HTTP-Referer": "https://github.com/thebanri/firefox-ai-summarizer",
       "X-OpenRouter-Title": "Zen AI Summarizer"
-    }
+    },
+    // Several free models default to "max" effort and think for minutes
+    body: { reasoning: { effort: "low" } }
   },
   nvidia: { name: "NVIDIA", url: "https://integrate.api.nvidia.com/v1/chat/completions" }
 };
@@ -226,7 +228,7 @@ const TRUNCATED_NOTE = "\n\n*(Not: Yanıt yarıda kesildi. Neden: Maksimum uzunl
 // fetch with timeout and retry on rate limits / transient server errors
 async function fetchWithRetry(url, options, retries = 2) {
   for (let attempt = 0; ; attempt++) {
-    const response = await fetch(url, { ...options, signal: AbortSignal.timeout(120000) });
+    const response = await fetch(url, { ...options, signal: AbortSignal.timeout(240000) });
     const retryable = response.status === 429 || response.status >= 500;
     if (!retryable || attempt >= retries) return response;
     const retryAfter = Number(response.headers.get("retry-after"));
@@ -244,7 +246,11 @@ async function readApiError(response, providerName) {
 // Firefox suspends the background after 30-60s even with a fetch pending; extension API calls reset that timer
 function keepAlive(promise) {
   const timer = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
-  return promise.finally(() => clearInterval(timer));
+  return promise.catch(error => {
+    // Firefox reports the fetch timeout as AbortError once the response body has started
+    if (error.name !== "TimeoutError" && error.name !== "AbortError") throw error;
+    throw new Error("Model 4 dakika içinde yanıtı tamamlayamadı. Ayarlardan daha hızlı bir model seçin.");
+  }).finally(() => clearInterval(timer));
 }
 
 // Single entry point for every AI request: messages are [{ role: "user"|"assistant", content }]
@@ -319,7 +325,8 @@ async function callOpenAICompatible(config, apiKey, model, system, messages, max
       model,
       messages: [{ role: "system", content: system }, ...messages],
       temperature: 0.3,
-      max_tokens: maxTokens
+      max_tokens: maxTokens,
+      ...config.body
     })
   });
 
